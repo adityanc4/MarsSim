@@ -1,52 +1,60 @@
-# Jezero Crater Paleolake & Delta Hydrology Simulation
+![Title](title.png)
 
-A 2D local-inertial shallow-water simulation of ancient megaflood inflow through **Neretva Vallis** into **Jezero Crater** (NASA Mars 2020 *Perseverance* landing site), solved on 40 m/px USGS CTX elevation data under Martian gravity and rendered in 3D with ParaView.
+A 2D flood simulation of water pouring down Neretva Vallis into Jezero Crater (`18.38° N, 77.58° E`, the Perseverance landing site). It runs in Python on real 40 m/px USGS CTX elevation data using Martian gravity, then exports 3D meshes to ParaView for the render.
 
-<!-- After pushing to GitHub, edit README.md on the web and drag-and-drop jezero_paleolake_40m_slomo.mp4 here to embed a playable video -->
+https://github.com/user-attachments/assets/e81cd7ff-2c84-4a8e-b19c-36b704b294a2
 
-## Simulation Highlights
-* **Terrain:** USGS Mars 2020 CTX DTM Mosaic (`40 m/px`, `756 × 798` grid)
-* **Physical Constants:** Martian gravity $g = 3.721\text{ m/s}^2$, Manning roughness $n = 0.04\text{ s/m}^{1/3}$
-* **Simulated Duration:** `241.7 min` (~4.0 hours across `18,000` adaptive CFL steps)
-* **Peak Wetted Area:** `304.2 km²`
-* **Total Water Volume:** `3.53 km³`
-* **Eastward Flood Reach:** `31.8 km` (full west-to-east crossing across the western delta fan into the crater floor)
-* **Peak Basin Depth:** `122.9 m`
+| Setup | Results (4 hr run) |
+| :--- | :--- |
+| Jezero Crater, Isidis Planitia (18.38° N, 77.58° E) | 241.7 min simulated (18,000 steps) |
+| 756 × 798 grid at 40 m/px (USGS CTX DTM) | 304.2 km² flooded area |
+| Mars gravity $g = 3.721\text{ m/s}^2$ (38% of Earth) | 3.53 km³ total water volume |
+| Manning $n = 0.04$, CFL = 0.4, $\theta = 0.9$ | 31.8 km east reach, 122.9 m max depth |
 
----
+## The physics
 
-## How the Physics Works
+Flood depth tops out around 120 m across a 30+ km basin, so 2D shallow water equations are a good fit. I used the local inertial version from Bates et al. (2010) with the flux weighting from de Almeida et al. (2012). Without that damping, the steep drop down the western crater wall blows up the math pretty quickly.
 
-Because flood depth ($h \sim 10^1\text{–}10^2\text{ m}$) is orders of magnitude smaller than the horizontal basin scale ($L \sim 30\text{ km}$), overland flow is governed by the **2D Shallow-Water Equations**. This solver implements the **local-inertial formulation** of Bates et al. (2010) with de Almeida et al. (2012) spatial flux damping to stay numerically stable across steep Martian crater rims:
+Water depth $h(x,y,t)$ updates at cell centers from face fluxes $(q_x, q_y)$ and a steady inflow $Q_{\text{in}}$ on a 400 m × 400 m patch inside Neretva Vallis:
 
-1. **Mass Conservation (Continuity):**
-   $$\frac{\partial h}{\partial t} + \frac{\partial q_x}{\partial x} + \frac{\partial q_y}{\partial y} = Q_{\text{in}}$$
-   where $h(x,y,t)$ is water depth, $(q_x, q_y)$ are unit-width discharges ($\text{m}^2/\text{s}$), and $Q_{\text{in}}$ injects inflow across a `400 m × 400 m` patch inside Neretva Vallis.
+$$\frac{\partial h}{\partial t} + \frac{\partial q_x}{\partial x} + \frac{\partial q_y}{\partial y} = Q_{\text{in}}$$
 
-2. **Momentum Update (Semi-Implicit Friction + Stabilization):**
-   $$q_{i+1/2}^{t+\Delta t} = \frac{\tilde{q}_{i+1/2}^{t} - g \, h_{\text{flow}} \, \Delta t \, \frac{\partial \eta}{\partial x}}{1 + g \, \Delta t \, n^2 \frac{|\tilde{q}_{i+1/2}^{t}|}{h_{\text{flow}}^{7/3}}}$$
-   where $\eta = z + h$ is the water surface elevation, $h_{\text{flow}} = \max(\eta_i, \eta_{i+1}) - \max(z_i, z_{i+1})$ is the face flow depth, and $\tilde{q} = \theta q_{i+1/2} + \frac{1-\theta}{2}(q_{i-1/2} + q_{i+3/2})$ with $\theta = 0.9$ suppresses checkerboard oscillations on steep slopes.
+Face fluxes update with semi implicit Manning friction:
 
-3. **Adaptive Time-Stepping (CFL Condition):**
-   $$\Delta t = \text{CFL} \cdot \frac{\min(\Delta x, \Delta y)}{\sqrt{g \, h_{\max}}}, \quad \text{CFL} = 0.4$$
-   Lower Martian gravity (~38% of Earth's) reduces gravity-wave celerity $\sqrt{gh}$, altering flood propagation speed relative to terrestrial basins of the same slope.
+$$q_{i+1/2}^{t+\Delta t} = \frac{\tilde{q}_{i+1/2}^{t} - g \, h_{\text{flow}} \, \Delta t \, \frac{\partial \eta}{\partial x}}{1 + g \, \Delta t \, n^2 \frac{\vert{}\tilde{q}_{i+1/2}^{t}\vert{}}{h_{\text{flow}}^{7/3}}}$$
 
----
+Here $\eta = z + h$ is the water surface height, $h_{\text{flow}} = \max(\eta_i, \eta_{i+1}) - \max(z_i, z_{i+1})$ is the flow depth between neighboring cells, and $\tilde{q} = \theta q_{i+1/2} + \frac{1-\theta}{2}(q_{i-1/2} + q_{i+3/2})$ smooths out checkerboard spikes on steep slopes.
 
-## How the Code Works
+Time steps adjust automatically using the CFL condition:
 
-Everything runs sequentially inside `jezero_lake_sim.ipynb`:
-1. **DEM Ingestion (`rasterio` + `numpy`):** Loads `jezero_ctx_dtm.tif`, downsamples to `40 m/px`, masks `nodata` borders, and orients the grid north-up (`+Y`).
-2. **Staggered-Grid Solver:** Vectorized NumPy time-stepping with depth $h$ at cell centers and fluxes $(q_x, q_y)$ at cell faces. North, South, and East edges are open outflow boundaries; the West rim remains closed to channel discharge eastward into the crater.
-3. **3D Mesh Export (`pyvista`):** Saves the static terrain (`flow_terrain.vts`) and 300 water surface frames (`flow_XXXX.vts`) with `5×` vertical exaggeration, along with per-frame telemetry in `paraview_flow_hq/flow_metrics.csv`.
-4. **3D Rendering & Encoding (`ParaView` + `imageio`):** Scalar depth clipping (`water_depth_m > 0.2 m`) produces smooth shorelines; `TemporalInterpolator` expands `300 → 600` frames for slow-motion playback encoded to `jezero_paleolake_40m_slomo.mp4` (`libx264`, `crf 17`).
+$$\Delta t = \text{CFL} \cdot \frac{\min(\Delta x, \Delta y)}{\sqrt{g \, h_{\max}}}$$
 
----
+Since Martian gravity is only 38% of Earth's, gravity wave speed $\sqrt{gh}$ is about 62% of what you'd get on Earth for the same depth and slope.
 
-## Hydraulic Telemetry
+## Flood plots
 
 ![Jezero Crater Flood Analysis](jezero_flow_analysis.png)
 
-## Quick Start
+## Files & how to run it
+
+Install the packages and open the notebook:
+
 ```bash
 pip install -r requirements.txt
+```
+
+* `jezero_lake_sim.ipynb` loads the DEM, steps the NumPy solver (west edge closed so water goes east, other three edges open), writes `.vts` meshes with PyVista, makes the plots, and stitches the final MP4.
+* `jezero_ctx_dtm.tif` is the USGS elevation map, included here so the notebook works right away.
+* `paraview_flow_hq/flow_metrics.csv` has all 300 logged frames so you can replot without rerunning the solver. The `.vts` meshes are gitignored since they take a few GB.
+
+**ParaView notes:** 5x vertical exaggeration is baked straight into the `.vts` files so scene scaling stays at `(1, 1, 1)`. To avoid blocky cell edges along the shoreline, I used a scalar clip at `water_depth_m > 0.2`. `TemporalInterpolator` doubles the 300 solver frames into 600 PNGs, which get encoded at 30 fps (`libx264`, CRF 17) into `jezero_paleolake_40m_slomo.mp4`.
+
+## A few caveats
+
+This runs on modern Jezero topography, so the ancient delta is already sitting there and there's no sediment erosion or deposition coupled to the flow. Inflow is kept constant instead of using a decaying breach curve, and evaporation or ground seepage are left out over the 4 hour window. The 3D video stretches elevation 5x vertically just so the channels are easy to see, while all equations and graphs use true unscaled heights.
+
+## Data & refs
+
+* USGS Astrogeology Science Center, Mars 2020 TRN CTX DTM Mosaic (`jezero_ctx_dtm.tif`)
+* Bates et al. (2010), *Journal of Hydrology*, 387(1/2), 33 to 45
+* de Almeida et al. (2012), *Water Resources Research*, 48(5)
