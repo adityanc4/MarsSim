@@ -8,7 +8,7 @@ https://github.com/user-attachments/assets/e81cd7ff-2c84-4a8e-b19c-36b704b294a2
 | :--- | :--- |
 | Jezero Crater, Isidis Planitia (18.38° N, 77.58° E) | 241.7 min simulated (18,000 steps) |
 | 756 × 798 grid at 40 m/px (USGS CTX DTM) | 304.2 km² flooded area |
-| Mars gravity $g = 3.721\text{ m/s}^2$ (38% of Earth) | 3.53 km³ total water volume |
+| Mars gravity $g = 3.721\text{ m/s}^2$ (38% of Earth) | 3.53 km³ final basin volume |
 | Manning $n = 0.04$, CFL = 0.4, $\theta = 0.9$ | 31.8 km east reach, 122.9 m max depth |
 
 ## The physics
@@ -51,7 +51,9 @@ pip install -r requirements.txt
 
 ## A few caveats
 
-This runs on modern Jezero topography, so the ancient delta is already sitting there and there's no sediment erosion or deposition coupled to the flow. Inflow is kept constant instead of using a decaying breach curve, and evaporation or ground seepage are left out over the 4 hour window. The 3D video stretches elevation 5x vertically just so the channels are easy to see, while all equations and graphs use true unscaled heights.
+This runs on modern Jezero topography, so the ancient delta is already sitting there and there is no sediment erosion or deposition coupled to the flow. Inflow is kept constant instead of using a decaying breach curve, and evaporation or ground seepage are left out over the 4 hour window.
+
+On the numerical side, clamping negative depths (`h = max(h + dh, 0)`) without a donor cell flux limiter adds artificial water mass on steep canyon walls, so the final basin volume (3.53 km³) ends up higher than the ~1.39 km³ injected at the inlet. Face speeds are also capped at a fixed 15 m/s instead of a local Froude limit ($\sqrt{gh}$), which allows localized supercritical flow down the western rim. Finally, the 3D video stretches elevation 5x vertically so the channels are easy to see, while all equations and graphs use true unscaled heights.
 
 ## Data & refs
 
