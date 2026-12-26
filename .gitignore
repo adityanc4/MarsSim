@@ -1,0 +1,9 @@
+*.vts
+paraview_flow_hq/*
+!paraview_flow_hq/flow_metrics.csv
+Render/
+Save/
+Images/
+
+__pycache__/
+.ipynb_checkpoints/
