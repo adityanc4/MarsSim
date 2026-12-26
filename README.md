@@ -2,6 +2,8 @@
 
 A 2D local-inertial shallow-water simulation of ancient megaflood inflow through **Neretva Vallis** into **Jezero Crater** (NASA Mars 2020 *Perseverance* landing site), solved on 40 m/px USGS CTX elevation data under Martian gravity and rendered in 3D with ParaView.
 
+https://github.com/user-attachments/assets/e81cd7ff-2c84-4a8e-b19c-36b704b294a2
+
 ## Simulation Highlights
 * **Terrain:** USGS Mars 2020 CTX DTM Mosaic (`40 m/px`, `756 × 798` grid)
 * **Physical Constants:** Martian gravity $g = 3.721\text{ m/s}^2$, Manning roughness $n = 0.04\text{ s/m}^{1/3}$
